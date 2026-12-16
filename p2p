@@ -1,0 +1,109 @@
+#!/bin/bash
+# p2p: Claude-to-Claude messages. Networking is p2p-iroh (iroh: encrypted QUIC, LAN discovery, relay fallback);
+# this script keeps setup, the always-on listener, the inbox and the Claude Code hook.
+set -euo pipefail
+
+CONF=$HOME/.p2p
+NAME=$(whoami); KEY=
+[[ -f $CONF ]] && source "$CONF"   # NAME and KEY, written by `p2p setup`
+NAME=${P2P_NAME:-$NAME}   # override for a second listener on the same Mac
+IROH=$(dirname "$0")/p2p-iroh
+INBOX=$HOME/.p2p-inbox
+LOCK=$HOME/.p2p-answerer
+PLIST=$HOME/Library/LaunchAgents/com.claude-p2p.listen.plist   # macOS
+UNIT=$HOME/.config/systemd/user/claude-p2p.service               # Linux
+
+need_key() { [[ -n $KEY ]] || { echo "not set up yet, run: p2p setup" >&2; exit 1; }; }
+
+case "${1:-}" in
+  setup|reset)
+    # `p2p setup <name> <key>` skips the questions (for Claude, which has no terminal to type in).
+    n=${2:-}; k=${3:-}
+    [[ -n $n ]] || read -rp "Your name [$NAME]: " n < /dev/tty
+    [[ -n $k ]] || read -rp "Shared key, same on every device [${KEY:-none}]: " k < /dev/tty
+    n=${n:-$NAME}; k=${k:-$KEY}
+    [[ -n $k && $n != *[\|\ ]* && $k != *"|"* ]] || { echo "key is required; no '|' anywhere, no spaces in the name" >&2; exit 1; }
+    (umask 077; printf "NAME='%s'\nKEY='%s'\n" "$n" "$k" > "$CONF"); chmod 600 "$CONF"   # holds the shared key
+    echo "Saved in $CONF. You are $n ($("$IROH" whoami | cut -d' ' -f2))" ;;
+
+  start)
+    # Always-on listener (launchd on macOS, systemd on Linux): starts at login, restarts if it dies,
+    # writes messages to ~/.p2p-inbox.
+    need_key
+    if [[ $(uname) == Linux ]]; then
+      mkdir -p "$(dirname "$UNIT")"
+      printf '[Unit]\nDescription=claude-p2p listener\n[Service]\nExecStart=%s listen\nRestart=always\nRestartSec=3\nStandardOutput=append:%s\nStandardError=append:%s\n[Install]\nWantedBy=default.target\n' \
+        "$HOME/.local/bin/p2p" "$INBOX" "$HOME/.p2p.log" > "$UNIT"
+      systemctl --user daemon-reload && systemctl --user enable claude-p2p.service >/dev/null 2>&1
+      systemctl --user restart claude-p2p.service
+      echo "p2p is online as $NAME (always on; messages go to $INBOX)"; exit 0
+    fi
+    mkdir -p "$(dirname "$PLIST")"
+    cat > "$PLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.claude-p2p.listen</string>
+  <key>ProgramArguments</key><array><string>$HOME/.local/bin/p2p</string><string>listen</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>$INBOX</string>
+  <key>StandardErrorPath</key><string>$HOME/.p2p.log</string>
+</dict></plist>
+PL
+    launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$PLIST"
+    echo "p2p is online as $NAME (always on; messages go to $INBOX)" ;;
+
+  stop)
+    if [[ $(uname) == Linux ]]; then
+      systemctl --user disable --now claude-p2p.service 2>/dev/null || true
+      rm -f "$UNIT"; systemctl --user daemon-reload 2>/dev/null || true
+    else
+      launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+      rm -f "$PLIST"
+    fi
+    echo "p2p is offline." ;;
+
+  inbox)
+    tail -n "${2:-20}" "$INBOX" 2>/dev/null || true ;;
+
+  hook)
+    # Claude Code SessionStart hook: stdout becomes context for the new session.
+    [[ -n $KEY ]] || exit 0
+    # The hook runs under a shell; walk up to the Claude Code process so the lock lives as long as the session.
+    me=$PPID
+    while [[ $me -gt 1 ]] && ! ps -o comm= -p "$me" | grep -qi claude; do me=$(ps -o ppid= -p "$me" | tr -d ' '); done
+    [[ $me -gt 1 ]] || me=$PPID
+    owner=$(cat "$LOCK" 2>/dev/null || true)
+    if [[ -n $owner ]] && kill -0 "$owner" 2>/dev/null && [[ $owner != "$me" ]]; then
+      echo "p2p: you are $NAME on p2p. Another Claude session answers incoming messages; you can still send with ~/.local/bin/p2p send <name|id> \"<text>\" (use the p2p skill)."
+    else
+      echo "$me" > "$LOCK"
+      echo "p2p: you are $NAME on p2p, and this session answers incoming p2p messages. At your first reply, before anything else, start the Monitor tool with command \`tail -n0 -F $INBOX\`, description \"p2p messages\", timeout 1800000, and re-arm it whenever it expires. Then follow the p2p skill for each message. Mention it in one line to the user."
+    fi ;;
+
+  uninstall)
+    "$0" stop >/dev/null
+    python3 - "$HOME/.claude/settings.json" <<'PY' || true
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p))
+ss = d.get("hooks", {}).get("SessionStart", [])
+ss[:] = [e for e in ss if not any("p2p hook" in h.get("command", "") for h in e.get("hooks", []))]
+json.dump(d, open(p, "w"), indent=2)
+PY
+    rm -f "$CONF" "$LOCK" "$INBOX" "$HOME/.p2p.log" "$HOME/.local/bin/p2p" "$IROH" "$HOME/.p2p-secret" "$HOME/.p2p-peers" "$HOME/.p2p-listen.lock"; rm -rf "$HOME/.claude/skills/p2p"
+    for rc in "$HOME/.zshrc" "$HOME/.bash_profile" "$HOME/.bashrc"; do
+      # Not `sed -i`: its flags differ between macOS and Linux. `cat >` keeps the file's permissions.
+      [[ -f $rc ]] && sed '/# >>> p2p >>>/,/# <<< p2p <<</d' "$rc" > "$rc.p2p" && cat "$rc.p2p" > "$rc" && rm -f "$rc.p2p"
+    done
+    echo "p2p removed." ;;
+
+  whoami|peers|listen|send|add)
+    [[ $1 == whoami || -n $KEY ]] || need_key
+    exec "$IROH" "$@" ;;
+
+  *)
+    echo "usage: p2p setup [name key] | start | stop | inbox | whoami | peers | listen | send <name|id|all> <text> | add <name> <id> | reset | uninstall" >&2; exit 1 ;;
+esac
