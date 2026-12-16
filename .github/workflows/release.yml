@@ -24,8 +24,14 @@ jobs:
       - run: cargo test --release
       - run: cargo build --release --target ${{ matrix.target }}
       - run: cp target/${{ matrix.target }}/release/p2p-iroh ${{ matrix.asset }} && file ${{ matrix.asset }}
+      - if: runner.os == 'macOS'   # fresh ad-hoc signature after strip, then prove it is valid
+        run: codesign --force --sign - ${{ matrix.asset }} && codesign --verify --strict ${{ matrix.asset }}
+      - run: ./${{ matrix.asset }} whoami   # the binary actually starts on this OS
+        if: matrix.target != 'x86_64-apple-darwin'
+        env: { HOME: '${{ runner.temp }}' }
+      - run: shasum -a 256 ${{ matrix.asset }} | cut -d' ' -f1 > ${{ matrix.asset }}.sha256
       - uses: actions/upload-artifact@v4
-        with: { name: '${{ matrix.asset }}', path: '${{ matrix.asset }}' }
+        with: { name: '${{ matrix.asset }}', path: '${{ matrix.asset }}*' }
   release:
     needs: build
     runs-on: ubuntu-latest

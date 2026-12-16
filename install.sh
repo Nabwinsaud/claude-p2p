@@ -18,10 +18,14 @@ chmod +x "$BIN/p2p"
 if [[ -n $HERE && -x $HERE/target/release/p2p-iroh ]]; then cp "$HERE/target/release/p2p-iroh" "$BIN/p2p-iroh"
 else
   # Release assets: p2p-iroh-Darwin-arm64, -Darwin-x86_64, -Linux-x86_64, -Linux-aarch64.
-  asset=p2p-iroh-$(uname -s)-$(uname -m)
-  curl -fL --progress-bar "https://github.com/$REPO/releases/latest/download/$asset" -o "$BIN/p2p-iroh.new" \
-    || { echo "No release build for $(uname -s) $(uname -m)." >&2; exit 1; }
-  chmod +x "$BIN/p2p-iroh.new"; mv "$BIN/p2p-iroh.new" "$BIN/p2p-iroh"   # mv: a running listener keeps its old copy
+  asset=p2p-iroh-$(uname -s)-$(uname -m); url=https://github.com/$REPO/releases/latest/download/$asset
+  tmp=$(mktemp "$BIN/.p2p-iroh.XXXXXX")   # own temp file: two installs at once can't corrupt each other
+  trap 'rm -f "$tmp"' EXIT
+  curl -fL --progress-bar "$url" -o "$tmp" || { echo "No release build for $(uname -s) $(uname -m)." >&2; exit 1; }
+  want=$(curl -fsSL "$url.sha256") || { echo "Could not get the checksum; run the install again." >&2; exit 1; }
+  got=$( (sha256sum "$tmp" 2>/dev/null || shasum -a 256 "$tmp") | cut -d' ' -f1)
+  [[ $got == "${want%% *}" ]] || { echo "Download was corrupted (checksum mismatch); run the install again." >&2; exit 1; }
+  chmod +x "$tmp"; mv "$tmp" "$BIN/p2p-iroh"   # mv: a running listener keeps its old copy
 fi
 
 echo "[2/5] Adding the Claude Code skill (~/.claude/skills/p2p)"
