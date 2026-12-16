@@ -35,20 +35,7 @@ p2p start | stop               # always-on listener on or off
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    subgraph A["Mac or Linux: arsenal"]
-        CA["Claude Code session"] -- "p2p send nabin" --> PA["p2p (bash)"]
-        PA --> SA["p2p-iroh send<br/>(throwaway id)"]
-    end
-    subgraph B["Mac or Linux: nabin"]
-        LB["p2p-iroh listen<br/>(launchd / systemd, fixed id)"] -- "name|id|text" --> IB["~/.p2p-inbox"]
-        IB -- "tail -F (Monitor)" --> CB["Claude Code session"]
-    end
-    SA -- "1. find nabin: mDNS on the LAN,<br/>or saved id + dns.iroh.link" --> LB
-    SA == "2. QUIC, end-to-end encrypted:<br/>direct (hole-punched) or via n0 relay" ==> LB
-    LB -. "3. ok / bad key" .-> SA
-```
+![How a message travels from one Claude to another](docs/architecture.svg)
 
 | Part | Job |
 |---|---|

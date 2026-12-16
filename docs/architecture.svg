@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="520" viewBox="0 0 960 520" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#c9d1d9"/>
+    </marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#8b949e"/>
+    </marker>
+    <style>
+      .t  { fill:#e6edf3; font-size:15px; font-weight:600; text-anchor:middle }
+      .s  { fill:#8b949e; font-size:12px; text-anchor:middle }
+      .l  { fill:#c9d1d9; font-size:12.5px }
+      .h  { fill:#8b949e; font-size:13px; font-weight:600; letter-spacing:.4px }
+      .n  { fill:#0d1117; font-size:11px; font-weight:700; text-anchor:middle }
+      .machine { fill:#161b22; stroke:#30363d; stroke-width:1.5 }
+      .claude  { fill:#1c2a3e; stroke:#58a6ff; stroke-width:1.5 }
+      .p2p     { fill:#1b2d22; stroke:#3fb950; stroke-width:1.5 }
+      .infra   { fill:#21262d; stroke:#8b949e; stroke-width:1.2; stroke-dasharray:5 4 }
+      .solid   { stroke:#c9d1d9; stroke-width:1.8; fill:none }
+      .dash    { stroke:#8b949e; stroke-width:1.5; fill:none; stroke-dasharray:6 5 }
+    </style>
+  </defs>
+
+  <rect width="960" height="520" rx="14" fill="#0d1117"/>
+  <text x="32" y="40" fill="#e6edf3" font-size="19" font-weight="700">claude-p2p</text>
+  <text x="152" y="40" fill="#8b949e" font-size="14">what happens on: p2p send nabin "hi"</text>
+
+  <!-- arsenal -->
+  <rect class="machine" x="32" y="62" width="250" height="318" rx="12"/>
+  <text class="h" x="52" y="86">ARSENAL · Mac or Linux</text>
+  <rect class="claude" x="67" y="102" width="180" height="52" rx="9"/>
+  <text class="t" x="157" y="133">Claude Code</text>
+  <line class="solid" x1="157" y1="154" x2="157" y2="286" marker-end="url(#a)"/>
+  <text class="l" x="167" y="224">p2p send nabin "hi"</text>
+  <rect class="p2p" x="67" y="290" width="180" height="62" rx="9"/>
+  <text class="t" x="157" y="317">p2p send</text>
+  <text class="s" x="157" y="337">throwaway id, exits after</text>
+
+  <!-- nabin -->
+  <rect class="machine" x="678" y="62" width="250" height="318" rx="12"/>
+  <text class="h" x="698" y="86">NABIN · Mac or Linux</text>
+  <rect class="claude" x="713" y="102" width="180" height="52" rx="9"/>
+  <text class="t" x="803" y="133">Claude Code</text>
+  <rect class="p2p" x="713" y="190" width="180" height="50" rx="9"/>
+  <text class="t" x="803" y="220">~/.p2p-inbox</text>
+  <rect class="p2p" x="713" y="290" width="180" height="62" rx="9"/>
+  <text class="t" x="803" y="317">p2p listen</text>
+  <text class="s" x="803" y="337">always on, fixed id</text>
+  <line class="solid" x1="803" y1="290" x2="803" y2="244" marker-end="url(#a)"/>
+  <line class="solid" x1="803" y1="190" x2="803" y2="158" marker-end="url(#a)"/>
+  <circle cx="822" cy="267" r="9" fill="#3fb950"/><text class="n" x="822" y="271">4</text>
+  <text class="l" x="837" y="271">saved</text>
+  <text class="l" x="813" y="178">wakes it</text>
+
+  <!-- lookup -->
+  <rect class="infra" x="370" y="96" width="220" height="70" rx="9"/>
+  <text class="t" x="480" y="124">Lookup</text>
+  <text class="s" x="480" y="145">mDNS on the same Wi-Fi, or</text>
+  <text class="s" x="480" y="160">dns.iroh.link from anywhere</text>
+  <path class="dash" d="M247 300 C 300 260, 320 170, 366 140" marker-end="url(#g)"/>
+  <circle cx="300" cy="222" r="9" fill="#c9d1d9"/><text class="n" x="300" y="226">1</text>
+  <text class="l" x="314" y="226">where is nabin?</text>
+
+  <!-- direct connection -->
+  <line class="solid" x1="247" y1="312" x2="709" y2="312" marker-end="url(#a)"/>
+  <circle cx="300" cy="296" r="9" fill="#c9d1d9"/><text class="n" x="300" y="300">2</text>
+  <text class="l" x="316" y="300">QUIC, end-to-end encrypted, message + shared-key seal</text>
+  <line class="dash" x1="713" y1="336" x2="251" y2="336" marker-end="url(#g)"/>
+  <circle cx="300" cy="352" r="9" fill="#8b949e"/><text class="n" x="300" y="356">3</text>
+  <text class="l" x="316" y="356">seal checked → "ok" → prints delivered to nabin</text>
+
+  <!-- relay -->
+  <rect class="infra" x="370" y="410" width="220" height="62" rx="9"/>
+  <text class="t" x="480" y="436">n0 relay</text>
+  <text class="s" x="480" y="456">only if a direct path fails; can't read it</text>
+  <path class="dash" d="M157 352 C 157 420, 250 441, 366 441" marker-end="url(#g)"/>
+  <path class="dash" d="M594 441 C 710 441, 803 420, 803 356" marker-end="url(#g)"/>
+
+  <text x="32" y="496" fill="#6e7681" font-size="12">Device key (~/.p2p-secret): identity and encryption, automatic.</text>
+  <text x="32" y="512" fill="#6e7681" font-size="12">Shared key: the group password. Never sent; it seals each message and hides you from other groups.</text>
+</svg>
