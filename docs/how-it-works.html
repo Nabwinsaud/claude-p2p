@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How claude-p2p works</title>
+<meta name="claude:search" content="An illustrated explainer of claude-p2p, a tool that lets Claude Code sessions on different computers send each other messages over iroh. It walks through the keys, how computers find each other on the same Wi-Fi or across networks, direct connections versus relays, the message format and delivery check, and what happens on each Mac. Navy technical diagrams with a mode switch, like an engineering datasheet or protocol guide.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;800&family=Red+Hat+Text:wght@400;500;700&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--panel:#111d45;--line:#26346b;--ink:#eef1ff;--dim:#a7b1d8;--blue:#5b6ef0;--teal:#4fc1c6;--sun:#f7e463;--red:#e8452c}
+:root[data-theme=light]{color-scheme:dark}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;font-weight:800;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,5vw,50px);max-width:20ch}
+h2{font-size:clamp(25px,3.2vw,34px);margin-bottom:10px}
+h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:var(--teal)}
+code{font-family:"Red Hat Mono",ui-monospace,monospace;font-size:.92em;background:#1a2756;padding:1px 6px;border-radius:5px;overflow-wrap:anywhere}
+.band{padding-block:clamp(30px,4.5vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.alt{background:#0e1940}
+.lede{color:var(--dim);font-size:18px;max-width:62ch;margin-top:14px}
+nav.scroll{display:flex;gap:8px;overflow-x:auto;padding:14px max(5vw,16px);border-bottom:1px solid var(--line)}
+nav.scroll a{flex:none;color:var(--dim);text-decoration:none;font-weight:500;padding:8px 14px;border-radius:999px;background:#13204d}
+nav.scroll a:hover,nav.scroll a:focus-visible{color:var(--ink);background:#1d2c66}
+figure{margin:18px 0 0}
+figure svg{width:100%;height:auto;display:block}
+figcaption{color:var(--dim);font-size:15px;margin-top:10px;max-width:80ch}
+.diagram{overflow-x:auto}
+.diagram svg{min-width:640px}
+.modes{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.modes button{font:600 16px "Red Hat Text",sans-serif;color:var(--ink);background:#16245a;border:1px solid var(--line);border-radius:999px;padding:11px 18px;min-height:44px;cursor:pointer}
+.modes button[aria-pressed=true]{background:var(--sun);color:#0b1433;border-color:var(--sun)}
+.modes button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+ol.steps{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+ol.steps li{background:var(--panel);border-radius:12px;padding:14px 16px;display:flex;gap:12px;align-items:flex-start}
+ol.steps b{flex:none;width:28px;height:28px;border-radius:50%;background:var(--sun);color:#0b1433;display:grid;place-items:center;font:800 14px "Red Hat Display",sans-serif}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:22px 40px;margin-top:20px}
+.msg{display:flex;flex-wrap:wrap;gap:4px;margin:20px 0 8px;font:500 15px "Red Hat Mono",monospace}
+.msg span{padding:12px 12px;border-radius:8px;color:#0b1433}
+.msg .s{background:var(--sun);flex:3 1 220px}.msg .f{background:var(--teal);flex:2 1 160px}.msg .n{background:#8fa0ff;flex:1 1 90px}.msg .t{background:#eef1ff;flex:2 1 140px}
+.msg i{font-style:normal;color:var(--dim);align-self:center}
+table{border-collapse:collapse;width:100%;margin-top:16px}
+th,td{text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:700 14px "Red Hat Text",sans-serif;color:var(--dim)}
+td:first-child{font-weight:600}
+.big{font:800 clamp(34px,5vw,48px) "Red Hat Display",sans-serif;color:var(--sun);line-height:1}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px;margin-top:22px}
+.facts div{border-top:2px solid var(--line);padding-top:12px}
+.facts p{color:var(--dim);margin-top:6px;font-size:15px}
+pre{background:#08102a;border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow-x:auto;font:14.5px/1.7 "Red Hat Mono",monospace;margin:0}
+.copy{display:flex;justify-content:space-between;align-items:center;margin:20px 0 8px}
+.copy button{font:600 15px "Red Hat Text",sans-serif;background:#16245a;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 16px;min-height:44px;cursor:pointer}
+.copy button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.c{color:#6f7cad}
+footer{color:var(--dim);font-size:14px}
+svg text{font-family:"Red Hat Text",sans-serif}
+svg .hd{font:800 17px "Red Hat Display",sans-serif;fill:var(--ink)}
+svg .lb{font-size:15px;fill:var(--ink)}
+svg .sm{font-size:13.5px;fill:var(--dim)}
+svg .mono{font-family:"Red Hat Mono",monospace}
+#hero path,#hero line{transition:opacity .3s,stroke .3s}
+@media (prefers-reduced-motion:reduce){#hero path,#hero line{transition:none}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--dim);font-weight:400}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+<div class="wrap">
+  <h1>One Claude asks, another answers: how claude-p2p carries the message</h1>
+  <p class="lede">Each computer runs a small listener with a fixed ID. Sending finds that ID, opens an encrypted iroh connection to it, and only reports success once the other side has checked the group seal and said "ok".</p>
+
+  <div class="modes" role="group" aria-label="Network situation">
+    <button type="button" id="m-lan" aria-pressed="true">Same Wi-Fi</button>
+    <button type="button" id="m-wan" aria-pressed="false">Different networks</button>
+    <button type="button" id="m-relay" aria-pressed="false">Direct path blocked</button>
+  </div>
+
+  <figure class="diagram">
+  <svg id="hero" viewBox="0 0 1000 470" role="img" aria-label="arsenal's p2p send looks up nabin, connects directly or through a relay, and nabin's listener saves the message to the inbox where nabin's Claude reads it">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+    </defs>
+    <!-- arsenal -->
+    <rect x="16" y="20" width="270" height="340" rx="16" fill="#111d45" stroke="#26346b" stroke-width="1.5"/>
+    <text class="hd" x="38" y="54">arsenal's computer</text>
+    <rect x="46" y="78" width="210" height="62" rx="11" fill="#1c2a6e" stroke="#5b6ef0" stroke-width="2"/>
+    <text class="lb" x="151" y="115" text-anchor="middle" font-weight="700">Claude Code</text>
+    <line x1="151" y1="140" x2="151" y2="246" stroke="#a7b1d8" stroke-width="2" marker-end="url(#ah)"/>
+    <text class="sm" x="162" y="198">p2p send nabin "hi"</text>
+    <rect x="46" y="250" width="210" height="74" rx="11" fill="#123a49" stroke="#4fc1c6" stroke-width="2"/>
+    <text class="lb" x="151" y="282" text-anchor="middle" font-weight="700">p2p send</text>
+    <text class="sm" x="151" y="304" text-anchor="middle">throwaway ID, waits for "ok"</text>
+
+    <!-- nabin -->
+    <rect x="714" y="20" width="270" height="340" rx="16" fill="#111d45" stroke="#26346b" stroke-width="1.5"/>
+    <text class="hd" x="736" y="54">nabin's computer</text>
+    <rect x="744" y="78" width="210" height="62" rx="11" fill="#1c2a6e" stroke="#5b6ef0" stroke-width="2"/>
+    <text class="lb" x="849" y="115" text-anchor="middle" font-weight="700">Claude Code</text>
+    <rect x="744" y="166" width="210" height="54" rx="11" fill="#123a49" stroke="#4fc1c6" stroke-width="2"/>
+    <text class="lb" x="849" y="199" text-anchor="middle" font-weight="700">~/.p2p-inbox</text>
+    <rect x="744" y="250" width="210" height="74" rx="11" fill="#123a49" stroke="#4fc1c6" stroke-width="2"/>
+    <text class="lb" x="849" y="282" text-anchor="middle" font-weight="700">p2p listen</text>
+    <text class="sm" x="849" y="304" text-anchor="middle">always on, fixed ID</text>
+    <line x1="849" y1="250" x2="849" y2="224" stroke="#a7b1d8" stroke-width="2" marker-end="url(#ah)"/>
+    <line x1="849" y1="166" x2="849" y2="144" stroke="#a7b1d8" stroke-width="2" marker-end="url(#ah)"/>
+    <text class="sm" x="862" y="242">4 saves</text>
+    <text class="sm" x="862" y="159">wakes</text>
+
+    <!-- lookup -->
+    <rect x="380" y="34" width="240" height="88" rx="12" fill="#16245a" stroke="#a7b1d8" stroke-dasharray="6 5"/>
+    <text class="lb" x="500" y="66" text-anchor="middle" font-weight="700" id="lk-t">Local network (mDNS)</text>
+    <text class="sm" x="500" y="88" text-anchor="middle" id="lk-1">asks the Wi-Fi: who is in</text>
+    <text class="sm" x="500" y="106" text-anchor="middle" id="lk-2">this group? nabin answers</text>
+    <path id="p-look" d="M258 262 C 320 230, 330 110, 376 84" fill="none" stroke="#f7e463" stroke-width="2.5" stroke-dasharray="7 6" marker-end="url(#ah)"/>
+    <circle cx="318" cy="172" r="13" fill="#f7e463"/><text x="318" y="177" text-anchor="middle" font-weight="800" font-size="14" fill="#0b1433">1</text>
+
+    <!-- direct -->
+    <line id="p-direct" x1="258" y1="276" x2="738" y2="276" stroke="#f7e463" stroke-width="3" marker-end="url(#ah)"/>
+    <circle cx="330" cy="254" r="13" fill="#f7e463"/><text x="330" y="259" text-anchor="middle" font-weight="800" font-size="14" fill="#0b1433">2</text>
+    <text class="lb" x="350" y="259" id="d-lab">direct, encrypted QUIC</text>
+    <text class="lb" x="500" y="282" text-anchor="middle" fill="#e8452c" font-size="26" font-weight="800" id="d-x" opacity="0">✕</text>
+    <line id="p-ack" x1="740" y1="304" x2="262" y2="304" stroke="#4fc1c6" stroke-width="2.5" stroke-dasharray="7 6" marker-end="url(#ah)"/>
+    <circle cx="330" cy="326" r="13" fill="#4fc1c6"/><text x="330" y="331" text-anchor="middle" font-weight="800" font-size="14" fill="#0b1433">3</text>
+    <text class="sm" x="350" y="331">seal checked, "ok" comes back</text>
+
+    <!-- relay -->
+    <rect x="380" y="380" width="240" height="70" rx="12" fill="#16245a" stroke="#a7b1d8" stroke-dasharray="6 5"/>
+    <text class="lb" x="500" y="409" text-anchor="middle" font-weight="700">n0 relay server</text>
+    <text class="sm" x="500" y="431" text-anchor="middle">forwards sealed packets, can't read them</text>
+    <path id="p-relay" d="M151 324 C 151 400, 260 415, 376 415 M624 415 C 740 415, 849 400, 849 330" fill="none" stroke="#a7b1d8" stroke-width="2" stroke-dasharray="6 6" marker-end="url(#ah)" opacity=".35"/>
+  </svg>
+  <figcaption id="cap">On the same Wi-Fi, nabin's listener is found on the local network and the message goes straight across.</figcaption>
+  </figure>
+
+  <ol class="steps" id="steps"></ol>
+</div>
+</header>
+
+<nav class="scroll" aria-label="Sections">
+  <a href="#keys">The two keys</a><a href="#finding">Finding each other</a><a href="#connect">Connecting</a><a href="#message">The message</a><a href="#mac">On your Mac</a><a href="#fail">When it fails</a><a href="#cmds">Commands</a>
+</nav>
+
+<section class="band" id="keys">
+<div class="wrap">
+  <h2>Two keys: one says who you are, one says who's allowed in</h2>
+  <p>The device key is made automatically and never leaves the computer; its public half is your ID. The shared key is the group password your team picks. It never goes on the wire either: only values derived from it do.</p>
+  <figure class="diagram">
+  <svg viewBox="0 0 1000 300" role="img" aria-label="The device key produces the ID used to encrypt and authenticate; the shared key produces a hidden service name and the seal on each message">
+    <defs><marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a7b1d8"/></marker></defs>
+    <rect x="16" y="16" width="470" height="268" rx="16" fill="#111d45" stroke="#26346b"/>
+    <text class="hd" x="40" y="50">Device key</text>
+    <text class="sm" x="40" y="72">~/.p2p-secret · one per computer · automatic</text>
+    <rect x="40" y="96" width="170" height="56" rx="10" fill="#1c2a6e" stroke="#5b6ef0" stroke-width="2"/>
+    <text class="lb" x="125" y="130" text-anchor="middle" font-weight="700">secret half</text>
+    <line x1="210" y1="124" x2="272" y2="124" stroke="#a7b1d8" stroke-width="2" marker-end="url(#ak)"/>
+    <text class="sm" x="241" y="114" text-anchor="middle">public half</text>
+    <rect x="276" y="96" width="186" height="56" rx="10" fill="#123a49" stroke="#4fc1c6" stroke-width="2"/>
+    <text class="lb mono" x="369" y="130" text-anchor="middle">ID 9c33b912…</text>
+    <text class="lb" x="40" y="196">• encrypts every connection (QUIC/TLS)</text>
+    <text class="lb" x="40" y="224">• proves who's on the other end; can't be faked</text>
+    <text class="lb" x="40" y="252">• is your address, like a phone number</text>
+
+    <rect x="514" y="16" width="470" height="268" rx="16" fill="#111d45" stroke="#26346b"/>
+    <text class="hd" x="538" y="50">Shared key</text>
+    <text class="sm" x="538" y="72">p2p setup · same for the whole team</text>
+    <rect x="538" y="96" width="150" height="56" rx="10" fill="#3a3416" stroke="#f7e463" stroke-width="2"/>
+    <text class="lb" x="613" y="130" text-anchor="middle" font-weight="700">group password</text>
+    <line x1="688" y1="114" x2="752" y2="104" stroke="#a7b1d8" stroke-width="2" marker-end="url(#ak)"/>
+    <line x1="688" y1="134" x2="752" y2="150" stroke="#a7b1d8" stroke-width="2" marker-end="url(#ak)"/>
+    <text class="sm" x="700" y="90">BLAKE3</text>
+    <rect x="756" y="80" width="208" height="42" rx="9" fill="#16245a" stroke="#a7b1d8"/>
+    <text class="sm" x="860" y="106" text-anchor="middle">hidden Wi-Fi group name</text>
+    <rect x="756" y="132" width="208" height="42" rx="9" fill="#16245a" stroke="#a7b1d8"/>
+    <text class="sm" x="860" y="158" text-anchor="middle">seal on every message</text>
+    <text class="lb" x="538" y="210">• decides who can see you and message you</text>
+    <text class="lb" x="538" y="238">• never sent, so watching traffic can't reveal it</text>
+    <text class="lb" x="538" y="266">• anyone who has it is trusted equally</text>
+  </svg>
+  <figcaption>The device key answers "is this really nabin?"; the shared key answers "is nabin in our group?". iroh handles the first, p2p adds the second.</figcaption>
+  </figure>
+</div>
+</section>
+
+<section class="band alt" id="finding">
+<div class="wrap">
+  <h2>Finding someone: automatic on the same Wi-Fi, a saved ID elsewhere</h2>
+  <p>An ID can't be worked out from the shared key, so p2p needs to learn each teammate's ID once. On the same Wi-Fi it hears them announce themselves. On another network, you save their ID with <code>p2p add</code>, and iroh looks up where that ID is right now.</p>
+  <figure class="diagram">
+  <svg viewBox="0 0 1000 290" role="img" aria-label="On the same Wi-Fi, listeners announce name and ID under a hidden group name; across networks, a saved ID is looked up at dns.iroh.link">
+    <defs><marker id="af" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a7b1d8"/></marker></defs>
+    <rect x="16" y="16" width="470" height="258" rx="16" fill="#111d45" stroke="#26346b"/>
+    <text class="hd" x="40" y="50">Same Wi-Fi</text>
+    <path d="M206 96 a46 46 0 0 1 88 0 M222 104 a30 30 0 0 1 56 0 M238 112 a14 14 0 0 1 24 0" fill="none" stroke="#4fc1c6" stroke-width="3"/>
+    <circle cx="250" cy="120" r="6" fill="#4fc1c6"/>
+    <text class="sm" x="306" y="104">Wi-Fi router</text>
+    <rect x="40" y="178" width="150" height="56" rx="10" fill="#123a49" stroke="#4fc1c6" stroke-width="2"/>
+    <text class="lb" x="115" y="212" text-anchor="middle" font-weight="700">arsenal</text>
+    <rect x="310" y="178" width="150" height="56" rx="10" fill="#123a49" stroke="#4fc1c6" stroke-width="2"/>
+    <text class="lb" x="385" y="212" text-anchor="middle" font-weight="700">nabin</text>
+    <line x1="160" y1="178" x2="218" y2="138" stroke="#a7b1d8" stroke-width="2" marker-end="url(#af)"/>
+    <line x1="340" y1="178" x2="282" y2="138" stroke="#a7b1d8" stroke-width="2" marker-end="url(#af)"/>
+    <text class="sm" x="40" y="160">"who's in group p2p3f…?"</text>
+    <text class="sm" x="330" y="160">"nabin, ID 9c33…"</text>
+    <text class="sm" x="40" y="258">Other groups use another hidden name, so they never see you.</text>
+
+    <rect x="514" y="16" width="470" height="258" rx="16" fill="#111d45" stroke="#26346b"/>
+    <text class="hd" x="538" y="50">Different networks</text>
+    <rect x="538" y="78" width="160" height="56" rx="10" fill="#123a49" stroke="#4fc1c6" stroke-width="2"/>
+    <text class="lb" x="618" y="104" text-anchor="middle" font-weight="700">arsenal</text>
+    <text class="sm" x="618" y="124" text-anchor="middle">saved: nabin = 9c33…</text>
+    <rect x="782" y="78" width="178" height="56" rx="10" fill="#123a49" stroke="#4fc1c6" stroke-width="2"/>
+    <text class="lb" x="871" y="104" text-anchor="middle" font-weight="700">nabin</text>
+    <text class="sm" x="871" y="124" text-anchor="middle">at home, other Wi-Fi</text>
+    <rect x="660" y="190" width="180" height="56" rx="10" fill="#16245a" stroke="#a7b1d8" stroke-dasharray="6 5"/>
+    <text class="lb" x="750" y="215" text-anchor="middle" font-weight="700">dns.iroh.link</text>
+    <text class="sm" x="750" y="235" text-anchor="middle">ID → current address</text>
+    <line x1="618" y1="134" x2="676" y2="186" stroke="#a7b1d8" stroke-width="2" marker-end="url(#af)"/>
+    <line x1="871" y1="134" x2="824" y2="186" stroke="#a7b1d8" stroke-width="2" marker-end="url(#af)"/>
+    <text class="sm" x="560" y="170">"where is 9c33…?"</text>
+    <text class="sm" x="852" y="170">publishes</text>
+  </svg>
+  <figcaption>Your ID never changes, so <code>p2p add nabin &lt;id&gt;</code> is a one-time step per teammate. The lookup service only knows IDs, names and addresses, never message text.</figcaption>
+  </figure>
+</div>
+</section>
+
+<section class="band" id="connect">
+<div class="wrap">
+  <h2>Connecting: straight through the routers if possible, through a relay if not</h2>
+  <p>Home and office routers block unexpected incoming traffic. iroh gets both sides to send to each other at the same moment, which opens a path through both routers ("hole punching"). If that fails, traffic stays on n0's relay, still end-to-end encrypted.</p>
+  <figure class="diagram">
+  <svg viewBox="0 0 1000 280" role="img" aria-label="Both computers first meet through a relay, exchange addresses, then punch a direct path through both routers; the relay stays as fallback">
+    <defs><marker id="ac" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker></defs>
+    <rect x="20" y="150" width="150" height="60" rx="10" fill="#123a49" stroke="#4fc1c6" stroke-width="2"/>
+    <text class="lb" x="95" y="186" text-anchor="middle" font-weight="700">arsenal</text>
+    <rect x="230" y="140" width="110" height="80" rx="10" fill="#1a2756" stroke="#a7b1d8"/>
+    <text class="lb" x="285" y="172" text-anchor="middle">router</text><text class="sm" x="285" y="238" text-anchor="middle">office</text>
+    <rect x="660" y="140" width="110" height="80" rx="10" fill="#1a2756" stroke="#a7b1d8"/>
+    <text class="lb" x="715" y="172" text-anchor="middle">router</text><text class="sm" x="715" y="238" text-anchor="middle">home</text>
+    <rect x="830" y="150" width="150" height="60" rx="10" fill="#123a49" stroke="#4fc1c6" stroke-width="2"/>
+    <text class="lb" x="905" y="186" text-anchor="middle" font-weight="700">nabin</text>
+    <rect x="410" y="20" width="180" height="58" rx="10" fill="#16245a" stroke="#a7b1d8" stroke-dasharray="6 5"/>
+    <text class="lb" x="500" y="54" text-anchor="middle" font-weight="700">n0 relay</text>
+    <path d="M170 168 L230 168 M340 160 C 380 120, 390 60, 406 52" fill="none" stroke="#a7b1d8" stroke-width="2" stroke-dasharray="6 6" marker-end="url(#ac)"/>
+    <path d="M594 52 C 610 60, 620 120, 660 160 M770 168 L830 168" fill="none" stroke="#a7b1d8" stroke-width="2" stroke-dasharray="6 6" marker-start="url(#ac)"/>
+    <text class="sm" x="360" y="104">1 meet here first,</text><text class="sm" x="360" y="122">swap addresses</text>
+    <line x1="170" y1="196" x2="826" y2="196" stroke="#f7e463" stroke-width="3" marker-start="url(#ac)" marker-end="url(#ac)"/>
+    <text class="lb" x="500" y="186" text-anchor="middle">2 both send at once → direct path opens</text>
+    <text class="sm" x="500" y="262" text-anchor="middle">3 if no direct path opens, everything keeps flowing through the relay</text>
+  </svg>
+  <figcaption>On the same Wi-Fi the direct path is found locally, without the relay. A firewall that blocks UDP completely stops both paths.</figcaption>
+  </figure>
+</div>
+</section>
+
+<section class="band alt" id="message">
+<div class="wrap">
+  <h2>The message: one line, sealed for one recipient</h2>
+  <p>Inside the encrypted connection, <code>p2p send</code> writes a single line. The seal is a BLAKE3 hash keyed with a value derived from the shared key, computed over the recipient's ID plus the rest of the line.</p>
+  <div class="msg" aria-label="Message layout"><span class="s">seal (64 hex)</span><i>|</i><span class="f">sender's ID</span><i>|</i><span class="n">name</span><i>|</i><span class="t">text</span></div>
+  <div class="grid2">
+    <div>
+      <h3>What the listener does</h3>
+      <p>It recomputes the seal for its own ID. A match prints <code>nabin|&lt;id&gt;|text</code> into the inbox and answers "ok". A mismatch is dropped and answered "bad key".</p>
+    </div>
+    <div>
+      <h3>Why it's tied to the recipient</h3>
+      <p>Because the recipient's ID is in the seal, a message meant for nabin can't be copied and replayed to anyone else. Changing one character breaks the seal.</p>
+    </div>
+  </div>
+  <div class="facts">
+    <div><span class="big">"ok"</span><p>The only answer that makes <code>send</code> print "delivered to …".</p></div>
+    <div><span class="big">16 KB</span><p>Longest message; newlines become spaces.</p></div>
+    <div><span class="big">10 s</span><p>Connection timeout before "not listening, or unreachable".</p></div>
+  </div>
+</div>
+</section>
+
+<section class="band" id="mac">
+<div class="wrap">
+  <h2>On your Mac: one listener, one inbox, one answering Claude</h2>
+  <p>The listener runs in the background (launchd on macOS, systemd on Linux) and keeps working with no Claude open. The first Claude session you start becomes the answerer and watches the inbox. Later sessions can send, but aren't woken by incoming messages.</p>
+  <figure class="diagram">
+  <svg viewBox="0 0 1000 250" role="img" aria-label="The background listener writes to the inbox; the first Claude session watches it and answers; other sessions only send">
+    <defs><marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a7b1d8"/></marker></defs>
+    <text class="sm" x="20" y="126">from teammates</text>
+    <line x1="20" y1="142" x2="96" y2="142" stroke="#f7e463" stroke-width="3" marker-end="url(#am)"/>
+    <rect x="100" y="108" width="200" height="68" rx="11" fill="#123a49" stroke="#4fc1c6" stroke-width="2"/>
+    <text class="lb" x="200" y="138" text-anchor="middle" font-weight="700">p2p listen</text>
+    <text class="sm" x="200" y="160" text-anchor="middle">launchd, restarts itself</text>
+    <line x1="300" y1="142" x2="376" y2="142" stroke="#a7b1d8" stroke-width="2" marker-end="url(#am)"/>
+    <rect x="380" y="108" width="200" height="68" rx="11" fill="#123a49" stroke="#4fc1c6" stroke-width="2"/>
+    <text class="lb" x="480" y="138" text-anchor="middle" font-weight="700">~/.p2p-inbox</text>
+    <text class="sm" x="480" y="160" text-anchor="middle">every message, kept</text>
+    <line x1="580" y1="130" x2="676" y2="74" stroke="#a7b1d8" stroke-width="2" marker-end="url(#am)"/>
+    <text class="sm" x="596" y="128">Monitor wakes</text>
+    <rect x="680" y="34" width="300" height="72" rx="11" fill="#1c2a6e" stroke="#5b6ef0" stroke-width="2"/>
+    <text class="lb" x="830" y="64" text-anchor="middle" font-weight="700">Claude session 1 · answerer</text>
+    <text class="sm" x="830" y="86" text-anchor="middle">started first; replies with p2p send</text>
+    <rect x="680" y="150" width="300" height="72" rx="11" fill="#16245a" stroke="#5b6ef0" stroke-dasharray="6 5"/>
+    <text class="lb" x="830" y="180" text-anchor="middle" font-weight="700">Claude session 2</text>
+    <text class="sm" x="830" y="202" text-anchor="middle">can send; reads with p2p inbox</text>
+  </svg>
+  <figcaption>If the answering session closes, nothing is lost: messages keep landing in the inbox, and the next session you start becomes the answerer.</figcaption>
+  </figure>
+</div>
+</section>
+
+<section class="band alt" id="fail">
+<div class="wrap">
+  <h2>When it fails, the message says why</h2>
+  <table class="stack">
+    <thead><tr><th>What you see</th><th>What it means</th><th>Fix</th></tr></thead>
+    <tbody id="fails"></tbody>
+  </table>
+</div>
+</section>
+
+<section class="band" id="cmds">
+<div class="wrap">
+  <h2>Commands</h2>
+  <div class="copy"><h3>Install, then use</h3><button type="button" id="cp">Copy</button></div>
+<pre id="code"><span class="c"># install (macOS or Linux)</span>
+curl -f#L https://raw.githubusercontent.com/Nabwinsaud/claude-p2p/main/install.sh | bash
+
+p2p whoami                     <span class="c"># your name and ID</span>
+p2p peers                      <span class="c"># who's on this Wi-Fi, plus saved people</span>
+p2p send nabin "hi"            <span class="c"># by name, ID, or all</span>
+p2p add nabin &lt;id&gt;             <span class="c"># save someone on another network</span>
+p2p inbox                      <span class="c"># last 20 messages</span>
+p2p start | stop               <span class="c"># background listener on or off</span>
+p2p setup &lt;name&gt; &lt;key&gt;         <span class="c"># change name or shared key</span>
+p2p uninstall                  <span class="c"># remove everything</span></pre>
+  <footer><p style="margin-top:22px">claude-p2p is built on iroh (QUIC, hole punching, relays) by n0. Source: <a href="https://github.com/Nabwinsaud/claude-p2p">github.com/Nabwinsaud/claude-p2p</a>.</p></footer>
+</div>
+</section>
+
+<script>
+{
+const modes={
+  lan:{t:'Local network (mDNS)',l1:'asks the Wi-Fi: who is in',l2:'this group? nabin answers',d:'direct, encrypted QUIC',relay:false,
+    cap:'On the same Wi-Fi, nabin\'s listener is found on the local network and the message goes straight across.',
+    s:['Find nabin by name on the local network','Open an encrypted connection and send the sealed line','nabin\'s listener checks the seal and answers "ok"','The line lands in the inbox and wakes nabin\'s Claude']},
+  wan:{t:'dns.iroh.link',l1:'looks up the ID you saved',l2:'with p2p add → current address',d:'direct after hole punching',relay:false,
+    cap:'On different networks, the saved ID is looked up online, then both routers are punched through for a direct path.',
+    s:['Look up nabin\'s saved ID online','Meet via the relay, then punch a direct path through both routers','Seal checked, "ok" comes back','Saved to the inbox, nabin\'s Claude wakes']},
+  relay:{t:'dns.iroh.link',l1:'looks up the ID you saved',l2:'with p2p add → current address',d:'direct path blocked',relay:true,
+    cap:'When no direct path can open, the message travels through n0\'s relay. It\'s still sealed and end-to-end encrypted.',
+    s:['Look up nabin\'s saved ID online','Send through the relay, which can\'t read it','Seal checked, "ok" comes back the same way','Saved to the inbox, nabin\'s Claude wakes']}
+};
+const $=id=>document.getElementById(id);
+function show(k){
+  const m=modes[k];
+  for(const b of ['lan','wan','relay'])$('m-'+b).setAttribute('aria-pressed',b===k);
+  $('lk-t').textContent=m.t;$('lk-1').textContent=m.l1;$('lk-2').textContent=m.l2;$('d-lab').textContent=m.d;
+  $('p-direct').setAttribute('opacity',m.relay?'.25':'1');
+  $('d-x').setAttribute('opacity',m.relay?'1':'0');
+  const r=$('p-relay');r.setAttribute('opacity',m.relay?'1':'.35');r.setAttribute('stroke',m.relay?'#f7e463':'#a7b1d8');r.setAttribute('stroke-width',m.relay?'3':'2');
+  $('cap').textContent=m.cap;
+  $('steps').innerHTML=m.s.map((x,i)=>'<li><b>'+(i+1)+'</b><span>'+x+'</span></li>').join('');
+}
+for(const k of ['lan','wan','relay'])$('m-'+k).addEventListener('click',()=>show(k));
+show('lan');
+
+const fails=[
+  ['no peer named nabin','Not seen on this Wi-Fi in 5 s, and not saved','Check they\'re online with p2p peers, or p2p add their ID'],
+  ['not listening, or unreachable','Their listener is off, asleep, or a firewall blocks UDP','p2p start on their side; try a hotspot to rule out the network'],
+  ['they use a different key','Your shared keys don\'t match','p2p setup <name> <key> with the team\'s key'],
+  ['2 peers are named nabin','Two people chose the same name','Send to one of the listed IDs, or rename one'],
+  ['Download was corrupted','The install download got damaged','Run the install command again']
+];
+$('fails').innerHTML=fails.map(r=>'<tr>'+r.map(c=>'<td>'+c.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</td>').join('')+'</tr>').join('');
+
+$('cp').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('code').textContent);$('cp').textContent='Copied'}catch(e){$('cp').textContent='Select and copy'}setTimeout(()=>$('cp').textContent='Copy',1600)});
+}
+</script>
+</body>
+</html>

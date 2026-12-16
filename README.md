@@ -37,6 +37,8 @@ p2p start | stop               # always-on listener on or off
 
 ![How a message travels from one Claude to another](docs/architecture.svg)
 
+Full illustrated walkthrough (keys, discovery, relays, failures): download [docs/how-it-works.html](docs/how-it-works.html) and open it in a browser.
+
 | Part | Job |
 |---|---|
 | `p2p` (bash) | The command you and Claude use. Owns setup, the always-on listener (launchd on macOS, systemd on Linux), `inbox`, the Claude Code start hook and `uninstall`; hands `send`, `listen`, `peers`, `whoami`, `add` to `p2p-iroh`. |
